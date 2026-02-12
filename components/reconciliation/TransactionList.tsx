@@ -2,22 +2,52 @@
 
 import { Transaction } from "@/utils/dummyData";
 import { cn } from "@/lib/utils";
-import { Check } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight } from "lucide-react";
 import { motion, AnimatePresence } from "framer-motion";
+import { useState, useMemo, useEffect } from "react";
 
 interface TransactionListProps {
   title: string;
   transactions: Transaction[];
   loading?: boolean;
   type: "bank" | "system";
+  onPageChange?: (paginatedTransactions: Transaction[]) => void;
 }
+
+const ITEMS_PER_PAGE = 500;
 
 export function TransactionList({
   title,
   transactions,
   loading,
   type,
+  onPageChange,
 }: TransactionListProps) {
+  const [currentPage, setCurrentPage] = useState(1);
+
+  const totalPages = Math.ceil(transactions.length / ITEMS_PER_PAGE);
+
+  const paginatedTransactions = useMemo(() => {
+    const start = (currentPage - 1) * ITEMS_PER_PAGE;
+    const end = start + ITEMS_PER_PAGE;
+    return transactions.slice(start, end);
+  }, [transactions, currentPage]);
+
+  // Notify parent of pagination change in effect to avoid setState during render
+  useEffect(() => {
+    if (onPageChange) {
+      onPageChange(paginatedTransactions);
+    }
+  }, [paginatedTransactions, onPageChange]);
+
+  const handlePrevPage = () => {
+    setCurrentPage((prev) => Math.max(1, prev - 1));
+  };
+
+  const handleNextPage = () => {
+    setCurrentPage((prev) => Math.min(totalPages, prev + 1));
+  };
+
   return (
     <div className="flex flex-col h-full bg-white rounded-lg border border-gray-200 shadow-sm overflow-hidden">
       <div
@@ -29,9 +59,32 @@ export function TransactionList({
         )}
       >
         <span>{title}</span>
-        <span className="text-xs bg-white/50 px-2 py-0.5 rounded-full border border-black/5">
-          {transactions.length} items
-        </span>
+        <div className="flex items-center gap-3">
+          {totalPages > 1 && (
+            <div className="flex items-center gap-1 text-[10px] text-gray-500">
+              <button
+                onClick={handlePrevPage}
+                disabled={currentPage === 1}
+                className="p-0.5 hover:bg-white/50 rounded disabled:opacity-30 disabled:cursor-not-allowed"
+              >
+                <ChevronLeft className="w-3 h-3" />
+              </button>
+              <span className="min-w-[60px] text-center">
+                {currentPage} / {totalPages}
+              </span>
+              <button
+                onClick={handleNextPage}
+                disabled={currentPage === totalPages}
+                className="p-0.5 hover:bg-white/50 rounded disabled:opacity-30 disabled:cursor-not-allowed"
+              >
+                <ChevronRight className="w-3 h-3" />
+              </button>
+            </div>
+          )}
+          <span className="text-xs bg-white/50 px-2 py-0.5 rounded-full border border-black/5">
+            {transactions.length} items
+          </span>
+        </div>
       </div>
 
       <div className="flex-1 overflow-y-auto p-0 min-h-[400px] relative">
@@ -46,7 +99,7 @@ export function TransactionList({
           </thead>
           <tbody className="divide-y divide-gray-50">
             <AnimatePresence>
-              {transactions.map((t) => (
+              {paginatedTransactions.map((t) => (
                 <motion.tr
                   key={t.id}
                   layout
@@ -105,7 +158,7 @@ export function TransactionList({
               ))}
             </AnimatePresence>
 
-            {transactions.length === 0 && !loading && (
+            {paginatedTransactions.length === 0 && !loading && (
               <tr>
                 <td
                   colSpan={4}

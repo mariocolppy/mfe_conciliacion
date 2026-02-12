@@ -28,11 +28,17 @@ export function ReconciliationModal({
   );
   const [isProcessing, setIsProcessing] = useState(false);
   const [matchesFound, setMatchesFound] = useState<number>(0);
+  const [processingTime, setProcessingTime] = useState<number>(0);
+  const [showNoMatchesAlert, setShowNoMatchesAlert] = useState(false);
+
+  // Track currently visible paginated transactions
+  const [currentBankPage, setCurrentBankPage] = useState<Transaction[]>([]);
+  const [currentSystemPage, setCurrentSystemPage] = useState<Transaction[]>([]);
 
   // Initialize data on open
   useEffect(() => {
     if (isOpen) {
-      const data = generateDummyData(100);
+      const data = generateDummyData(1000);
       setBankTransactions(data.bank);
       setSystemTransactions(data.system);
       setMatchesFound(0);
@@ -41,29 +47,56 @@ export function ReconciliationModal({
 
   const handleAIMatch = async () => {
     setIsProcessing(true);
-
-    // We send smaller chunks if needed, but for 100 items standard prompt is okay in 2MB limit
-    // To be safe and show effect, let's send them all.
+    const startTime = performance.now();
 
     try {
+      // Use ONLY current page transactions (visible items)
+      const unmatchedBank = currentBankPage.filter((t) => !t.selected);
+      const unmatchedSystem = currentSystemPage.filter((t) => !t.selected);
+
       const matches = await reconcileTransactions(
-        bankTransactions,
-        systemTransactions,
+        unmatchedBank,
+        unmatchedSystem,
       );
 
-      if (matches && Array.isArray(matches)) {
-        // Update UI to highlight matches
+      const endTime = performance.now();
+      const timeInSeconds = ((endTime - startTime) / 1000).toFixed(2);
+      setProcessingTime(Number(timeInSeconds));
+
+      if (matches && Array.isArray(matches) && matches.length > 0) {
         const bankIds = new Set(matches.map((m: Match) => m.bankId));
         const sysIds = new Set(matches.map((m: Match) => m.systemId));
 
-        setBankTransactions((prev) =>
-          prev.map((t) => (bankIds.has(t.id) ? { ...t, selected: true } : t)),
-        );
-        setSystemTransactions((prev) =>
-          prev.map((t) => (sysIds.has(t.id) ? { ...t, selected: true } : t)),
-        );
+        // Update and REORDER transactions to align matches side by side
+        setBankTransactions((prev) => {
+          const matched = prev
+            .filter((t) => bankIds.has(t.id))
+            .map((t) => ({ ...t, selected: true }));
+          const unmatched = prev.filter((t) => !bankIds.has(t.id));
+          return [...matched, ...unmatched];
+        });
 
-        setMatchesFound(matches.length);
+        setSystemTransactions((prev) => {
+          // Create system transactions in the same order as bank matches
+          const matched: Transaction[] = [];
+          const unmatched = prev.filter((t) => !sysIds.has(t.id));
+
+          // For each match, add system transaction in order
+          for (const match of matches) {
+            const systemTx = prev.find((t) => t.id === match.systemId);
+            if (systemTx) {
+              matched.push({ ...systemTx, selected: true });
+            }
+          }
+
+          return [...matched, ...unmatched];
+        });
+
+        // Accumulate matches (previous + new)
+        setMatchesFound((prev) => prev + matches.length);
+      } else {
+        // No matches found - show alert
+        setShowNoMatchesAlert(true);
       }
     } catch (error) {
       console.error("AI Error", error);
@@ -124,6 +157,7 @@ export function ReconciliationModal({
               title="Movimientos Banco Galicia"
               transactions={bankTransactions}
               type="bank"
+              onPageChange={setCurrentBankPage}
             />
           </div>
 
@@ -142,6 +176,11 @@ export function ReconciliationModal({
                   <p className="text-xs text-green-800 font-medium uppercase tracking-wide">
                     Matches Encontrados
                   </p>
+                  {processingTime > 0 && (
+                    <p className="text-[10px] text-green-600 mt-1">
+                      ⚡ {processingTime}s
+                    </p>
+                  )}
                 </div>
 
                 <button
@@ -187,9 +226,35 @@ export function ReconciliationModal({
               title="Movimientos Contables (Sistema)"
               transactions={systemTransactions}
               type="system"
+              onPageChange={setCurrentSystemPage}
             />
           </div>
         </div>
+
+        {/* No Matches Alert Modal */}
+        {showNoMatchesAlert && (
+          <div className="absolute inset-0 bg-black/50 flex items-center justify-center z-50">
+            <motion.div
+              initial={{ scale: 0.95, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              className="bg-white rounded-lg shadow-xl p-6 max-w-sm mx-4"
+            >
+              <h3 className="text-base font-semibold text-gray-900 mb-2">
+                No hay coincidencias
+              </h3>
+              <p className="text-sm text-gray-600 mb-4">
+                No se encontraron coincidencias automáticas en la página actual.
+                Se requiere verificación manual.
+              </p>
+              <button
+                onClick={() => setShowNoMatchesAlert(false)}
+                className="w-full bg-[#6633cc] hover:bg-[#5a2ca8] text-white text-sm font-medium px-4 py-2 rounded transition-colors"
+              >
+                Entiendo
+              </button>
+            </motion.div>
+          </div>
+        )}
       </motion.div>
     </div>
   );

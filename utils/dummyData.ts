@@ -32,7 +32,7 @@ function randomDate(start: Date, end: Date) {
     .split("T")[0];
 }
 
-export function generateDummyData(count: number = 100): {
+export function generateDummyData(count: number = 1000): {
   bank: Transaction[];
   system: Transaction[];
 } {
@@ -100,7 +100,7 @@ export function generateDummyData(count: number = 100): {
 
   // Shuffle arrays
   return {
-    bank: bank.sort(() => Math.random() - 0.5),
-    system: system.sort(() => Math.random() - 0.5),
+    bank: bank.toSorted(() => Math.random() - 0.5),
+    system: system.toSorted(() => Math.random() - 0.5),
   };
 }
