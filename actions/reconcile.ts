@@ -12,7 +12,7 @@ export async function reconcileTransactions(
   systemTransactions: any[],
 ) {
   try {
-    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
+    const model = genAI.getGenerativeModel({ model: "gemini-2.5-flash" });
 
     // Prepare optimized payloads to save tokens
     const bankPayload = bankTransactions.map((t) => ({
